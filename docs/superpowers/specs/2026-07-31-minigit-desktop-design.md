@@ -167,11 +167,12 @@ meaning "match this directory and everything under it".
 
 ### Error handling
 
-Exceptions (`MiniGitError` and subclasses) for unrecoverable conditions
-(corrupt object, missing repository, I/O failure). `std::optional` for
-expected "not found" lookups (e.g. resolving a ref that doesn't exist yet).
-The CLI and the Qt UI each catch at their own top-level boundary and present
-a friendly message; the core library never prints or exits the process.
+Exceptions (`std::runtime_error`, or a purpose-named subclass such as
+`CheckoutError`) for unrecoverable conditions (corrupt object, missing
+repository, I/O failure). `std::optional` for expected "not found" lookups
+(e.g. resolving a ref that doesn't exist yet). The CLI and the Qt UI each
+catch at their own top-level boundary and present a friendly message; the
+core library never prints or exits the process.
 
 ## 4. CLI (`minigit`)
 
