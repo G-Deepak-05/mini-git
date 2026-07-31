@@ -19,6 +19,11 @@ file(GLOB CORE_SOURCES CONFIGURE_DEPENDS
   ${CMAKE_SOURCE_DIR}/Core/*.cpp
 )
 
+if(NOT CORE_SOURCES)
+  file(WRITE "${CMAKE_BINARY_DIR}/_empty_core.cpp" "")
+  list(APPEND CORE_SOURCES "${CMAKE_BINARY_DIR}/_empty_core.cpp")
+endif()
+
 add_library(minigit_core STATIC ${CORE_SOURCES})
 target_include_directories(minigit_core PUBLIC ${CMAKE_SOURCE_DIR})
 target_link_libraries(minigit_core PUBLIC ZLIB::ZLIB)
@@ -37,6 +42,10 @@ find_package(Qt6 QUIET COMPONENTS Widgets)
 if(Qt6_FOUND)
   set(CMAKE_AUTOMOC ON)
   file(GLOB UI_SOURCES CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/App/ui/*.cpp)
+  if(NOT UI_SOURCES)
+    file(WRITE "${CMAKE_BINARY_DIR}/_empty_ui.cpp" "int main(int argc, char* argv[]) { return 0; }")
+    list(APPEND UI_SOURCES "${CMAKE_BINARY_DIR}/_empty_ui.cpp")
+  endif()
   add_executable(minigit_desktop ${UI_SOURCES})
   target_link_libraries(minigit_desktop PRIVATE minigit_core Qt6::Widgets)
 else()
