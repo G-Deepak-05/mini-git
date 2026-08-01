@@ -19,6 +19,7 @@ private slots:
     void onDelete();
     void onRename();
     void onCheckout();
+    void onMerge();
 
 private:
     QString selectedBranchName() const;

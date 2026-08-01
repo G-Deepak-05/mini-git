@@ -1,5 +1,6 @@
 #include "App/ui/BranchManagerPanel.h"
 #include "Core/Checkout.h"
+#include "Core/Merge.h"
 #include <QVBoxLayout>
 #include <QHBoxLayout>
 #include <QPushButton>
@@ -17,10 +18,12 @@ BranchManagerPanel::BranchManagerPanel(QWidget* parent) : QWidget(parent) {
     auto* deleteBtn = new QPushButton("Delete", this);
     auto* renameBtn = new QPushButton("Rename", this);
     auto* checkoutBtn = new QPushButton("Checkout", this);
+    auto* mergeBtn = new QPushButton("Merge into current", this);
     deleteBtn->setObjectName("Secondary");
     renameBtn->setObjectName("Secondary");
     buttons->addWidget(createBtn);
     buttons->addWidget(checkoutBtn);
+    buttons->addWidget(mergeBtn);
     buttons->addWidget(renameBtn);
     buttons->addWidget(deleteBtn);
     layout->addLayout(buttons);
@@ -29,6 +32,7 @@ BranchManagerPanel::BranchManagerPanel(QWidget* parent) : QWidget(parent) {
     connect(deleteBtn, &QPushButton::clicked, this, &BranchManagerPanel::onDelete);
     connect(renameBtn, &QPushButton::clicked, this, &BranchManagerPanel::onRename);
     connect(checkoutBtn, &QPushButton::clicked, this, &BranchManagerPanel::onCheckout);
+    connect(mergeBtn, &QPushButton::clicked, this, &BranchManagerPanel::onMerge);
 }
 
 void BranchManagerPanel::setRepository(minigit::Repository* repo) {
@@ -119,6 +123,42 @@ void BranchManagerPanel::onRename() {
     } catch (const std::exception& e) {
         QMessageBox::critical(this, "Rename Branch failed", e.what());
         return;
+    }
+    refresh();
+    emit branchesChanged();
+}
+
+void BranchManagerPanel::onMerge() {
+    if (!repo_) return;
+    QString name = selectedBranchName();
+    if (name.isEmpty()) return;
+
+    minigit::MergeResult result;
+    try {
+        result = minigit::mergeBranch(*repo_, name.toStdString());
+    } catch (const std::exception& e) {
+        QMessageBox::critical(this, "Merge failed", e.what());
+        return;
+    }
+
+    switch (result.outcome) {
+        case minigit::MergeOutcome::UpToDate:
+            QMessageBox::information(this, "Merge", "Already up to date.");
+            break;
+        case minigit::MergeOutcome::FastForward:
+            QMessageBox::information(this, "Merge", "Fast-forward merge complete.");
+            break;
+        case minigit::MergeOutcome::Success:
+            QMessageBox::information(this, "Merge",
+                "Merge staged. Go to Changes and commit to record the merge commit.");
+            break;
+        case minigit::MergeOutcome::Conflicts: {
+            QString paths;
+            for (auto& p : result.conflictedPaths) paths += QString::fromStdString(p) + "\n";
+            QMessageBox::warning(this, "Merge Conflicts",
+                "Conflicts in the following files (resolve them, stage, then commit to finish the merge):\n" + paths);
+            break;
+        }
     }
     refresh();
     emit branchesChanged();
