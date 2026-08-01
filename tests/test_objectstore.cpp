@@ -61,60 +61,74 @@ TEST_CASE("large, highly-compressible payload exercises retry logic") {
     std::filesystem::remove_all(dir);
 }
 
-TEST_CASE("corrupted envelope with no null terminator throws promptly") {
+TEST_CASE("corrupted envelope with no null terminator throws promptly from parsing") {
     auto dir = std::filesystem::temp_directory_path() / "minigit_test_objectstore_corrupt_nul";
     std::filesystem::remove_all(dir);
     minigit::ObjectStore store(dir);
 
-    // Write a valid object first to create the directory structure
-    std::string id = store.writeObject(minigit::ObjectType::Blob, "test");
+    // Create a malformed envelope with no null terminator (valid zlib, invalid envelope format)
+    std::string badEnvelope = "blob 11hello world";  // Missing null between header and payload
+    std::string compressed = minigit::zlib_compress(badEnvelope);
 
-    // Corrupt the object file by replacing its contents with garbage (no null terminator)
-    auto path = dir / "objects" / id.substr(0, 2) / id.substr(2);
-    minigit::fileutils::writeFile(path, "garbage_no_null_terminator_here");
+    // Write to a synthetic object path (doesn't need to be a real SHA-1)
+    std::string fakeId = std::string(40, 'a');
+    auto path = dir / "objects" / fakeId.substr(0, 2) / fakeId.substr(2);
+    minigit::fileutils::ensureDir(path.parent_path());
+    minigit::fileutils::writeFile(path, compressed);
 
-    // Attempt to read should throw a clear, non-retried error
-    CHECK_THROWS_AS(store.readObject(id), std::runtime_error);
+    // Should throw promptly from envelope parsing (no null terminator check at line 72-74)
+    // not from retry loop; would take 1+ second if retrying
+    CHECK_THROWS_AS(store.readObject(fakeId), std::runtime_error);
 
     std::filesystem::remove_all(dir);
 }
 
-TEST_CASE("corrupted envelope with invalid header format throws promptly") {
+TEST_CASE("corrupted envelope with invalid header format throws promptly from parsing") {
     auto dir = std::filesystem::temp_directory_path() / "minigit_test_objectstore_corrupt_header";
     std::filesystem::remove_all(dir);
     minigit::ObjectStore store(dir);
 
-    // Write a valid object first
-    std::string id = store.writeObject(minigit::ObjectType::Blob, "test");
-
-    // Overwrite with an envelope that has a null terminator but no space in header
-    auto path = dir / "objects" / id.substr(0, 2) / id.substr(2);
-    std::string badEnvelope = "blobno_space_here\0payload";
+    // Create a malformed envelope with no space in header (valid zlib, invalid envelope)
+    // Proper format is "blob 11\0payload", but we use "blob11\0payload" (no space)
+    std::string badEnvelope;
+    badEnvelope += "blob11";  // No space between type and size
+    badEnvelope += '\0';      // Embedded null separator
+    badEnvelope += "payload";
     std::string compressed = minigit::zlib_compress(badEnvelope);
+
+    std::string fakeId = std::string(40, 'b');
+    auto path = dir / "objects" / fakeId.substr(0, 2) / fakeId.substr(2);
+    minigit::fileutils::ensureDir(path.parent_path());
     minigit::fileutils::writeFile(path, compressed);
 
-    // Should throw promptly with clear message, not retry 20 times
-    CHECK_THROWS_AS(store.readObject(id), std::runtime_error);
+    // Should throw promptly from header-format validation at line 78-80
+    // not from retry loop
+    CHECK_THROWS_AS(store.readObject(fakeId), std::runtime_error);
 
     std::filesystem::remove_all(dir);
 }
 
-TEST_CASE("corrupted envelope with invalid size throws promptly") {
+TEST_CASE("corrupted envelope with invalid size throws promptly from parsing") {
     auto dir = std::filesystem::temp_directory_path() / "minigit_test_objectstore_corrupt_size";
     std::filesystem::remove_all(dir);
     minigit::ObjectStore store(dir);
 
-    // Write a valid object first
-    std::string id = store.writeObject(minigit::ObjectType::Blob, "test");
-
-    // Overwrite with an envelope with invalid size (non-numeric)
-    auto path = dir / "objects" / id.substr(0, 2) / id.substr(2);
-    std::string badEnvelope = "blob invalid_size\0payload";
+    // Create a malformed envelope with non-numeric size (valid zlib, invalid envelope)
+    // Proper format is "blob 11\0payload", but we use "blob invalid\0payload" (non-numeric size)
+    std::string badEnvelope;
+    badEnvelope += "blob invalid";  // Space exists but size is non-numeric
+    badEnvelope += '\0';            // Embedded null separator
+    badEnvelope += "payload";
     std::string compressed = minigit::zlib_compress(badEnvelope);
+
+    std::string fakeId = std::string(40, 'c');
+    auto path = dir / "objects" / fakeId.substr(0, 2) / fakeId.substr(2);
+    minigit::fileutils::ensureDir(path.parent_path());
     minigit::fileutils::writeFile(path, compressed);
 
-    // Should throw promptly with clear message about invalid size
-    CHECK_THROWS_AS(store.readObject(id), std::runtime_error);
+    // Should throw promptly from stoul validation at line 87-91
+    // not from retry loop
+    CHECK_THROWS_AS(store.readObject(fakeId), std::runtime_error);
 
     std::filesystem::remove_all(dir);
 }
