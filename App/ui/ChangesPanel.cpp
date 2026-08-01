@@ -151,11 +151,11 @@ void ChangesPanel::onCommitClicked() {
 }
 
 void ChangesPanel::onUnstagedItemClicked(QListWidgetItem* item) {
-    emit filePicked(item->data(Qt::UserRole).toString());
+    emit filePicked(item->data(Qt::UserRole).toString(), false);
 }
 
 void ChangesPanel::onStagedItemClicked(QListWidgetItem* item) {
-    emit filePicked(item->data(Qt::UserRole).toString());
+    emit filePicked(item->data(Qt::UserRole).toString(), true);
 }
 
 void ChangesPanel::updateCommitButtonState() {

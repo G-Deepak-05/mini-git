@@ -14,7 +14,7 @@ public:
     void refresh();
 
 signals:
-    void filePicked(QString path);
+    void filePicked(QString path, bool staged);
     void changesCommitted();
 
 private slots:

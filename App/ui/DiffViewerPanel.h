@@ -11,7 +11,7 @@ public:
     void setRepository(minigit::Repository* repo);
 
 public slots:
-    void showDiffForPath(QString path);
+    void showDiffForPath(QString path, bool staged);
 
 private:
     minigit::Repository* repo_ = nullptr;
