@@ -1,6 +1,7 @@
 #pragma once
 #include "Core/Repository.h"
 #include <QWidget>
+#include <QVariantAnimation>
 #include <vector>
 
 class HistoryGraphView : public QWidget {
@@ -28,4 +29,7 @@ private:
     static constexpr int kRowHeight = 56;
     static constexpr int kNodeX = 32;
     static constexpr int kNodeRadius = 6;
+
+    qreal newestNodeAppear_ = 1.0;
+    QVariantAnimation* nodeAppearAnim_ = nullptr;
 };

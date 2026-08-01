@@ -26,6 +26,8 @@ private slots:
 
 private:
     void updateCommitButtonState();
+    void animateStaging(QListWidgetItem* item);
+    void pulseCommitButton();
 
     minigit::Repository* repo_ = nullptr;
     QListWidget* stagedList_ = nullptr;

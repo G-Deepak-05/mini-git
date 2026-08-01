@@ -13,10 +13,36 @@ void HistoryGraphView::setRepository(minigit::Repository* repo) {
 }
 
 void HistoryGraphView::refresh() {
+    size_t oldCount = commits_.size();
     commits_ = repo_ ? repo_->log() : std::vector<minigit::CommitInfo>{};
     selectedRow_ = -1;
     updateGeometry();
-    update();
+
+    bool grew = oldCount > 0 && commits_.size() > oldCount;
+    // Stop (rather than let run) any in-flight pop-in animation before
+    // possibly starting a new one: refresh() can be called again (e.g. a
+    // second commit, or a branch switch that also grows the log) before a
+    // prior 280ms pop-in finishes. Explicitly stopping and dropping the old
+    // pointer here -- instead of leaving it running -- means only ever one
+    // nodeAppearAnim_ is alive and driving newestNodeAppear_ at a time.
+    if (nodeAppearAnim_) { nodeAppearAnim_->stop(); nodeAppearAnim_ = nullptr; }
+
+    if (grew) {
+        newestNodeAppear_ = 0.0;
+        nodeAppearAnim_ = new QVariantAnimation(this);
+        nodeAppearAnim_->setDuration(280);
+        nodeAppearAnim_->setStartValue(0.0);
+        nodeAppearAnim_->setEndValue(1.0);
+        nodeAppearAnim_->setEasingCurve(QEasingCurve::OutBack);
+        connect(nodeAppearAnim_, &QVariantAnimation::valueChanged, this, [this](const QVariant& v) {
+            newestNodeAppear_ = v.toReal();
+            update();
+        });
+        nodeAppearAnim_->start(QAbstractAnimation::DeleteWhenStopped);
+    } else {
+        newestNodeAppear_ = 1.0;
+        update();
+    }
 }
 
 QSize HistoryGraphView::sizeHint() const {
@@ -68,9 +94,13 @@ void HistoryGraphView::paintEvent(QPaintEvent*) {
         int y = centerY + static_cast<int>(i) * kRowHeight;
         bool selected = static_cast<int>(i) == selectedRow_;
 
+        qreal appear = (i == 0) ? newestNodeAppear_ : 1.0;
+        painter.setOpacity(appear);
         painter.setBrush(QColor(selected ? minigit::ui::kAccentHover : minigit::ui::kAccent));
         painter.setPen(Qt::NoPen);
-        painter.drawEllipse(QPoint(kNodeX, y), kNodeRadius, kNodeRadius);
+        int radius = static_cast<int>(kNodeRadius * (0.4 + 0.6 * appear));
+        painter.drawEllipse(QPoint(kNodeX, y), radius, radius);
+        painter.setOpacity(1.0);
 
         painter.setPen(QColor(minigit::ui::kText));
         QFont bold = painter.font();

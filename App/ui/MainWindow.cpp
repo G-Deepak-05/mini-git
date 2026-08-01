@@ -89,7 +89,7 @@ void MainWindow::buildUi() {
     connect(changesPage_, &ChangesPanel::changesCommitted, this, &MainWindow::refreshAll);
     historyPage_ = new HistoryGraphView();
     branchesPage_ = new BranchManagerPanel();
-    connect(branchesPage_, &BranchManagerPanel::branchesChanged, this, &MainWindow::refreshAll);
+    connect(branchesPage_, &BranchManagerPanel::branchesChanged, this, &MainWindow::onBranchesChangedWithCrossfade);
 
     settingsPage_ = new QWidget();
     auto* settingsLayout = new QFormLayout(settingsPage_);
@@ -254,3 +254,35 @@ void MainWindow::runStubSync(const QString& label) {
 
 void MainWindow::onPush() { runStubSync("Push"); }
 void MainWindow::onPull() { runStubSync("Pull"); }
+
+void MainWindow::onBranchesChangedWithCrossfade() {
+    auto* effect = new QGraphicsOpacityEffect(changesSplitter_);
+    changesSplitter_->setGraphicsEffect(effect);
+
+    auto* fadeOut = new QPropertyAnimation(effect, "opacity", this);
+    fadeOut->setDuration(150);
+    fadeOut->setStartValue(1.0);
+    fadeOut->setEndValue(0.0);
+
+    // changesSplitter_'s graphics effect is shared mutable state: a second
+    // branch checkout while this crossfade is still in flight would call
+    // setGraphicsEffect() again below, replacing (and destroying) `effect`.
+    // Guard every continuation by identity against the splitter's *current*
+    // effect so a superseded fadeOut/fadeIn chain becomes a no-op instead of
+    // calling refreshAll() twice or clobbering the newer crossfade's effect.
+    connect(fadeOut, &QPropertyAnimation::finished, this, [this, effect]() {
+        if (changesSplitter_->graphicsEffect() != effect) return;
+        refreshAll();
+        auto* fadeIn = new QPropertyAnimation(effect, "opacity", this);
+        fadeIn->setDuration(200);
+        fadeIn->setStartValue(0.0);
+        fadeIn->setEndValue(1.0);
+        connect(fadeIn, &QPropertyAnimation::finished, this, [this, effect]() {
+            if (changesSplitter_->graphicsEffect() == effect) {
+                changesSplitter_->setGraphicsEffect(nullptr);
+            }
+        });
+        fadeIn->start(QAbstractAnimation::DeleteWhenStopped);
+    });
+    fadeOut->start(QAbstractAnimation::DeleteWhenStopped);
+}

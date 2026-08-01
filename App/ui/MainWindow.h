@@ -29,6 +29,7 @@ private slots:
     void onNavChanged(int row);
     void onPush();
     void onPull();
+    void onBranchesChangedWithCrossfade();
 
 private:
     void buildUi();

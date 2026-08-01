@@ -6,6 +6,10 @@
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QMessageBox>
+#include <QPropertyAnimation>
+#include <QParallelAnimationGroup>
+#include <QSequentialAnimationGroup>
+#include <QGraphicsOpacityEffect>
 #include <filesystem>
 #include <sstream>
 
@@ -113,6 +117,7 @@ void ChangesPanel::onStageSelected() {
             repo_->index().removeEntry(path);
             repo_->index().save();
         }
+        animateStaging(item);
     }
     refresh();
 }
@@ -145,9 +150,79 @@ void ChangesPanel::onCommitClicked() {
         QMessageBox::critical(this, "Commit failed", e.what());
         return;
     }
+    pulseCommitButton();
     messageEdit_->clear();
     refresh();
     emit changesCommitted();
+}
+
+void ChangesPanel::animateStaging(QListWidgetItem* item) {
+    QRect startRect = unstagedList_->visualItemRect(item);
+    QPoint startLocal = mapFromGlobal(unstagedList_->viewport()->mapToGlobal(startRect.topLeft()));
+    QPoint endLocal = mapFromGlobal(stagedList_->viewport()->mapToGlobal(QPoint(0, 0)));
+
+    // item->text() is copied into the QLabel below before refresh() (called by
+    // the caller right after this loop) clears and deletes the QListWidgetItems,
+    // so the ghost never touches the item again once it's built.
+    auto* ghost = new QLabel(item->text(), this);
+    ghost->setStyleSheet(QString("background-color: %1; color: white; border-radius: 4px; padding: 2px 6px;")
+                              .arg(minigit::ui::kAccent));
+    ghost->setGeometry(startLocal.x(), startLocal.y(), startRect.width(), startRect.height());
+    ghost->show();
+    ghost->raise();
+
+    auto* moveAnim = new QPropertyAnimation(ghost, "geometry", this);
+    moveAnim->setDuration(320);
+    moveAnim->setStartValue(QRect(startLocal, startRect.size()));
+    moveAnim->setEndValue(QRect(endLocal, startRect.size()));
+    moveAnim->setEasingCurve(QEasingCurve::InOutQuad);
+
+    auto* effect = new QGraphicsOpacityEffect(ghost);
+    ghost->setGraphicsEffect(effect);
+    auto* fadeAnim = new QPropertyAnimation(effect, "opacity", this);
+    fadeAnim->setDuration(320);
+    fadeAnim->setStartValue(1.0);
+    fadeAnim->setEndValue(0.15);
+
+    // Each call builds its own ghost/effect/group -- independent objects, not
+    // shared widget state -- so multiple files staged in quick succession (or
+    // even in the same selection loop) animate concurrently without
+    // interfering with each other.
+    auto* group = new QParallelAnimationGroup(this);
+    group->addAnimation(moveAnim);
+    group->addAnimation(fadeAnim);
+    connect(group, &QParallelAnimationGroup::finished, ghost, &QObject::deleteLater);
+    group->start(QAbstractAnimation::DeleteWhenStopped);
+}
+
+void ChangesPanel::pulseCommitButton() {
+    auto* effect = new QGraphicsOpacityEffect(commitButton_);
+    commitButton_->setGraphicsEffect(effect);
+
+    auto* dim = new QPropertyAnimation(effect, "opacity", this);
+    dim->setDuration(100);
+    dim->setStartValue(1.0);
+    dim->setEndValue(0.35);
+
+    auto* restore = new QPropertyAnimation(effect, "opacity", this);
+    restore->setDuration(220);
+    restore->setStartValue(0.35);
+    restore->setEndValue(1.0);
+
+    auto* seq = new QSequentialAnimationGroup(this);
+    seq->addAnimation(dim);
+    seq->addAnimation(restore);
+    // commitButton_'s graphics effect is shared mutable state: if a second
+    // commit (and thus a second pulse) starts before this sequence finishes,
+    // setGraphicsEffect() below would replace `effect` with a new one. Guard
+    // by identity so a superseded sequence's finish doesn't clear the newer
+    // pulse's effect out from under it.
+    connect(seq, &QSequentialAnimationGroup::finished, this, [this, effect]() {
+        if (commitButton_->graphicsEffect() == effect) {
+            commitButton_->setGraphicsEffect(nullptr);
+        }
+    });
+    seq->start(QAbstractAnimation::DeleteWhenStopped);
 }
 
 void ChangesPanel::onUnstagedItemClicked(QListWidgetItem* item) {
