@@ -65,7 +65,7 @@ void MainWindow::buildUi() {
 
     changesPage_ = new ChangesPanel();
     connect(changesPage_, &ChangesPanel::changesCommitted, this, &MainWindow::refreshAll);
-    historyPage_ = new QWidget();
+    historyPage_ = new HistoryGraphView();
     branchesPage_ = new QWidget();
 
     settingsPage_ = new QWidget();
@@ -160,5 +160,6 @@ void MainWindow::refreshAll() {
     refreshBranchLabel();
     refreshDashboard();
     changesPage_->setRepository(repo_.get());
-    // Tasks 20/21 extend this further with HistoryGraphView/BranchManagerPanel.
+    historyPage_->setRepository(repo_.get());
+    // Task 21 extends this further with BranchManagerPanel.
 }
