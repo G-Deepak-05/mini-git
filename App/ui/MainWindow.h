@@ -2,6 +2,7 @@
 #include "Core/Repository.h"
 #include "App/ui/ChangesPanel.h"
 #include "App/ui/HistoryGraphView.h"
+#include "App/ui/BranchManagerPanel.h"
 #include <QMainWindow>
 #include <QLabel>
 #include <QListWidget>
@@ -45,6 +46,6 @@ private:
     // Placeholder pages replaced by Tasks 19/20/21
     ChangesPanel* changesPage_ = nullptr;
     HistoryGraphView* historyPage_ = nullptr;
-    QWidget* branchesPage_ = nullptr;
+    BranchManagerPanel* branchesPage_ = nullptr;
     QWidget* settingsPage_ = nullptr;
 };
