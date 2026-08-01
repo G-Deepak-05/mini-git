@@ -9,6 +9,9 @@
 #include <QListWidget>
 #include <QStackedWidget>
 #include <QSplitter>
+#include <QPushButton>
+#include <QProgressBar>
+#include <QPropertyAnimation>
 #include <memory>
 #include <optional>
 
@@ -24,12 +27,15 @@ private slots:
     void onInitRepository();
     void onOpenRepository();
     void onNavChanged(int row);
+    void onPush();
+    void onPull();
 
 private:
     void buildUi();
     void setRepository(minigit::Repository repo);
     void refreshDashboard();
     void refreshBranchLabel();
+    void runStubSync(const QString& label);
 
     std::unique_ptr<minigit::Repository> repo_;
 
@@ -54,4 +60,10 @@ private:
     // Changes + diff viewer split, added by Task 22
     QSplitter* changesSplitter_ = nullptr;
     DiffViewerPanel* diffViewerPage_ = nullptr;
+
+    // Push/Pull stub sync, added by Task 23
+    QPushButton* pushButton_ = nullptr;
+    QPushButton* pullButton_ = nullptr;
+    QProgressBar* syncProgress_ = nullptr;
+    QLabel* syncStatusLabel_ = nullptr;
 };

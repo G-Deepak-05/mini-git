@@ -9,6 +9,9 @@
 #include <QLineEdit>
 #include <QFormLayout>
 #include <QMessageBox>
+#include <QGraphicsOpacityEffect>
+#include <QTimer>
+#include <QEasingCurve>
 
 MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     buildUi();
@@ -31,13 +34,31 @@ void MainWindow::buildUi() {
     auto* openBtn = new QPushButton("Open Repository", toolbar);
     initBtn->setObjectName("Secondary");
     openBtn->setObjectName("Secondary");
+
+    syncStatusLabel_ = new QLabel("", toolbar);
+    syncStatusLabel_->setVisible(false);
+    syncProgress_ = new QProgressBar(toolbar);
+    syncProgress_->setFixedWidth(120);
+    syncProgress_->setTextVisible(false);
+    syncProgress_->setVisible(false);
+    pushButton_ = new QPushButton("Push", toolbar);
+    pullButton_ = new QPushButton("Pull", toolbar);
+    pushButton_->setObjectName("Secondary");
+    pullButton_->setObjectName("Secondary");
+
     toolbarLayout->addWidget(repoPathLabel_);
     toolbarLayout->addWidget(branchLabel_);
     toolbarLayout->addStretch();
+    toolbarLayout->addWidget(syncStatusLabel_);
+    toolbarLayout->addWidget(syncProgress_);
+    toolbarLayout->addWidget(pullButton_);
+    toolbarLayout->addWidget(pushButton_);
     toolbarLayout->addWidget(initBtn);
     toolbarLayout->addWidget(openBtn);
     connect(initBtn, &QPushButton::clicked, this, &MainWindow::onInitRepository);
     connect(openBtn, &QPushButton::clicked, this, &MainWindow::onOpenRepository);
+    connect(pushButton_, &QPushButton::clicked, this, &MainWindow::onPush);
+    connect(pullButton_, &QPushButton::clicked, this, &MainWindow::onPull);
 
     auto* body = new QWidget(central);
     auto* bodyLayout = new QHBoxLayout(body);
@@ -174,3 +195,43 @@ void MainWindow::refreshAll() {
     branchesPage_->setRepository(repo_.get());
     diffViewerPage_->setRepository(repo_.get());
 }
+
+void MainWindow::runStubSync(const QString& label) {
+    pushButton_->setEnabled(false);
+    pullButton_->setEnabled(false);
+    syncProgress_->setValue(0);
+    syncProgress_->setVisible(true);
+    syncStatusLabel_->setText(label + "...");
+    syncStatusLabel_->setVisible(true);
+
+    auto* progressAnim = new QPropertyAnimation(syncProgress_, "value", this);
+    progressAnim->setDuration(900);
+    progressAnim->setStartValue(0);
+    progressAnim->setEndValue(100);
+    progressAnim->setEasingCurve(QEasingCurve::OutCubic);
+
+    connect(progressAnim, &QPropertyAnimation::finished, this, [this, label]() {
+        syncStatusLabel_->setText(label + " complete");
+        pushButton_->setEnabled(true);
+        pullButton_->setEnabled(true);
+
+        auto* effect = new QGraphicsOpacityEffect(syncStatusLabel_);
+        syncStatusLabel_->setGraphicsEffect(effect);
+        auto* fadeAnim = new QPropertyAnimation(effect, "opacity", this);
+        fadeAnim->setDuration(1200);
+        fadeAnim->setStartValue(1.0);
+        fadeAnim->setEndValue(0.0);
+        connect(fadeAnim, &QPropertyAnimation::finished, this, [this]() {
+            syncProgress_->setVisible(false);
+            syncStatusLabel_->setVisible(false);
+        });
+        QTimer::singleShot(600, this, [fadeAnim]() {
+            fadeAnim->start(QAbstractAnimation::DeleteWhenStopped);
+        });
+    });
+
+    progressAnim->start(QAbstractAnimation::DeleteWhenStopped);
+}
+
+void MainWindow::onPush() { runStubSync("Push"); }
+void MainWindow::onPull() { runStubSync("Pull"); }
