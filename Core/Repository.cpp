@@ -108,6 +108,16 @@ std::string Repository::commit(const std::string& message, const std::string& au
     if (auto parent = currentCommitId()) {
         data.parents.push_back(*parent);
     }
+
+    auto mergeHeadPath = minigitDir_ / "MERGE_HEAD";
+    if (std::filesystem::exists(mergeHeadPath)) {
+        std::string mergeParent = fileutils::readFile(mergeHeadPath);
+        while (!mergeParent.empty() && (mergeParent.back() == '\n' || mergeParent.back() == '\r')) {
+            mergeParent.pop_back();
+        }
+        data.parents.push_back(mergeParent);
+    }
+
     data.authorName = authorName;
     data.authorEmail = authorEmail;
     data.timestamp = static_cast<long long>(std::time(nullptr));
@@ -121,6 +131,9 @@ std::string Repository::commit(const std::string& message, const std::string& au
     } else {
         refs_.updateBranch(head.value, commitId);
     }
+
+    std::filesystem::remove(mergeHeadPath); // no-op if a merge wasn't pending
+
     return commitId;
 }
 
