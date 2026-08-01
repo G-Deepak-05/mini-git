@@ -7,6 +7,14 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 find_package(ZLIB REQUIRED)
 
 include(FetchContent)
+# doctest v2.4.11's own CMakeLists.txt declares cmake_minimum_required(VERSION 3.0),
+# which CMake >= 4.0 refuses to configure at all (support for <3.5 was removed).
+# Floor the minimum policy version FetchContent applies to fetched projects so a
+# clean `cmake -S . -B build` succeeds on modern CMake without vendoring a patched copy.
+# Ignored (harmless) on CMake versions that predate this variable.
+if(NOT DEFINED CMAKE_POLICY_VERSION_MINIMUM)
+  set(CMAKE_POLICY_VERSION_MINIMUM 3.5)
+endif()
 FetchContent_Declare(
   doctest
   GIT_REPOSITORY https://github.com/doctest/doctest.git
