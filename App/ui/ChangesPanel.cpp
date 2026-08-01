@@ -5,6 +5,7 @@
 #include <QVBoxLayout>
 #include <QHBoxLayout>
 #include <QLabel>
+#include <QMessageBox>
 #include <filesystem>
 #include <sstream>
 
@@ -138,7 +139,12 @@ void ChangesPanel::onCommitClicked() {
     auto config = readConfig(*repo_);
     std::string name = config.count("user.name") && !config["user.name"].empty() ? config["user.name"] : "Unknown";
     std::string email = config.count("user.email") && !config["user.email"].empty() ? config["user.email"] : "unknown@example.com";
-    repo_->commit(messageEdit_->toPlainText().toStdString(), name, email);
+    try {
+        repo_->commit(messageEdit_->toPlainText().toStdString(), name, email);
+    } catch (const std::exception& e) {
+        QMessageBox::critical(this, "Commit failed", e.what());
+        return;
+    }
     messageEdit_->clear();
     refresh();
     emit changesCommitted();
