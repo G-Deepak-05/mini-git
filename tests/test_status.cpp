@@ -116,3 +116,30 @@ TEST_CASE("a file staged again after further edits does not appear unstaged") {
 
     std::filesystem::remove_all(dir);
 }
+
+TEST_CASE("a file staged as Modified and then further edited without re-staging shows up in both staged and unstaged") {
+    auto dir = std::filesystem::temp_directory_path() / "minigit_test_status_staged_and_unstaged_modified";
+    std::filesystem::remove_all(dir);
+    auto repo = minigit::Repository::init(dir);
+
+    minigit::fileutils::writeFile(dir / "a.txt", "v1");
+    repo.stageFile("a.txt");
+    repo.commit("initial", "D", "d@example.com");
+
+    minigit::fileutils::writeFile(dir / "a.txt", "v2");
+    repo.stageFile("a.txt");
+
+    minigit::fileutils::writeFile(dir / "a.txt", "v3");
+
+    auto status = minigit::computeStatus(repo);
+
+    REQUIRE(status.staged.size() == 1);
+    CHECK(status.staged[0].first == "a.txt");
+    CHECK(status.staged[0].second == minigit::FileChangeType::Modified);
+
+    REQUIRE(status.unstaged.size() == 1);
+    CHECK(status.unstaged[0].first == "a.txt");
+    CHECK(status.unstaged[0].second == minigit::FileChangeType::Modified);
+
+    std::filesystem::remove_all(dir);
+}
