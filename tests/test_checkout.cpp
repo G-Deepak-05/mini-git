@@ -64,9 +64,77 @@ TEST_CASE("checkoutBranch refuses to run when there are uncommitted changes, unl
     repo.refs().createBranch("other", *repo.currentCommitId());
 
     minigit::fileutils::writeFile(dir / "a.txt", "dirty edit");
+    auto headBefore = repo.refs().getHead();
     CHECK_THROWS_AS(minigit::checkout::checkoutBranch(repo, "other"), minigit::CheckoutError);
 
+    // The refusal must fail BEFORE any mutation: the dirty working-dir
+    // content and HEAD must be byte-for-byte what they were before the
+    // failed attempt, not partially switched.
+    CHECK(minigit::fileutils::readFile(dir / "a.txt") == "dirty edit");
+    auto headAfter = repo.refs().getHead();
+    CHECK(headAfter.detached == headBefore.detached);
+    CHECK(headAfter.value == headBefore.value);
+
     CHECK_NOTHROW(minigit::checkout::checkoutBranch(repo, "other", true));
+
+    std::filesystem::remove_all(dir);
+}
+
+TEST_CASE("checkoutBranch refuses to run when a change is staged but not committed, unless forced") {
+    auto dir = std::filesystem::temp_directory_path() / "minigit_test_checkout_staged_dirty";
+    std::filesystem::remove_all(dir);
+    auto repo = minigit::Repository::init(dir);
+
+    minigit::fileutils::writeFile(dir / "a.txt", "v1");
+    repo.stageFile("a.txt");
+    repo.commit("initial", "D", "d@example.com");
+    repo.refs().createBranch("other", *repo.currentCommitId());
+
+    // Stage a change but never commit it: hasUncommittedChanges must catch
+    // this via status.staged, independent of any unstaged working-dir edit.
+    minigit::fileutils::writeFile(dir / "a.txt", "staged edit");
+    repo.stageFile("a.txt");
+
+    CHECK_THROWS_AS(minigit::checkout::checkoutBranch(repo, "other"), minigit::CheckoutError);
+    CHECK(minigit::fileutils::readFile(dir / "a.txt") == "staged edit");
+
+    CHECK_NOTHROW(minigit::checkout::checkoutBranch(repo, "other", true));
+
+    std::filesystem::remove_all(dir);
+}
+
+TEST_CASE("checkoutBranch never touches an untracked bystander file") {
+    auto dir = std::filesystem::temp_directory_path() / "minigit_test_checkout_untracked_survives";
+    std::filesystem::remove_all(dir);
+    auto repo = minigit::Repository::init(dir);
+
+    minigit::fileutils::writeFile(dir / "a.txt", "on main");
+    repo.stageFile("a.txt");
+    repo.commit("main commit", "D", "d@example.com");
+
+    repo.refs().createBranch("feature", *repo.currentCommitId());
+    repo.refs().setHeadToBranch("feature");
+    minigit::fileutils::writeFile(dir / "a.txt", "on feature");
+    repo.stageFile("a.txt");
+    minigit::fileutils::writeFile(dir / "feature-only.txt", "feature only");
+    repo.stageFile("feature-only.txt");
+    repo.commit("feature commit", "D", "d@example.com");
+
+    // A loose, never-staged file sitting in the working dir (and one nested
+    // in a subdirectory), simulating a build artifact. Neither commit's
+    // tree nor the index knows about these; checkout must leave them alone
+    // regardless of how many tracked files it deletes/restores/renames.
+    minigit::fileutils::writeFile(dir / "build-artifact.o", "not tracked");
+    minigit::fileutils::writeFile(dir / "nested" / "scratch.log", "also not tracked");
+
+    minigit::checkout::checkoutBranch(repo, "main");
+
+    CHECK(std::filesystem::exists(dir / "build-artifact.o"));
+    CHECK(minigit::fileutils::readFile(dir / "build-artifact.o") == "not tracked");
+    CHECK(std::filesystem::exists(dir / "nested" / "scratch.log"));
+    CHECK(minigit::fileutils::readFile(dir / "nested" / "scratch.log") == "also not tracked");
+    // Meanwhile the tracked, feature-only file correctly disappears.
+    CHECK_FALSE(std::filesystem::exists(dir / "feature-only.txt"));
 
     std::filesystem::remove_all(dir);
 }
