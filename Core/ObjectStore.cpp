@@ -51,24 +51,47 @@ RawObject ObjectStore::readObject(const std::string& id) const {
     // Decompress in growing steps since we don't store the envelope size
     // separately; start from a reasonable guess and grow until it fits.
     size_t guess = compressed.size() * 4 + 64;
+    std::string envelope;
     for (int attempt = 0; attempt < 20; ++attempt) {
         try {
-            std::string envelope = zlib_decompress(compressed, guess);
-            size_t nul = envelope.find('\0');
-            if (nul == std::string::npos) {
-                throw std::runtime_error("readObject: corrupt envelope for " + id);
-            }
-            std::string header = envelope.substr(0, nul);
-            size_t space = header.find(' ');
-            std::string typeName = header.substr(0, space);
-            size_t declaredSize = std::stoul(header.substr(space + 1));
-            std::string payload = envelope.substr(nul + 1, declaredSize);
-            return RawObject{parseObjectType(typeName), payload};
+            envelope = zlib_decompress(compressed, guess);
+            // Successfully decompressed; break and parse below
+            break;
         } catch (const std::runtime_error&) {
+            // Decompression failed; try with a larger buffer
             guess *= 2;
+            if (attempt == 19) {
+                // Last attempt failed
+                throw std::runtime_error("readObject: failed to decompress object " + id);
+            }
         }
     }
-    throw std::runtime_error("readObject: failed to decompress object " + id);
+
+    // Parse the envelope (outside the retry loop, corruption is not retryable)
+    size_t nul = envelope.find('\0');
+    if (nul == std::string::npos) {
+        throw std::runtime_error("readObject: corrupt envelope for " + id + " (no null terminator)");
+    }
+
+    std::string header = envelope.substr(0, nul);
+    size_t space = header.find(' ');
+    if (space == std::string::npos) {
+        throw std::runtime_error("readObject: corrupt envelope for " + id + " (invalid header format)");
+    }
+
+    std::string typeName = header.substr(0, space);
+    std::string sizeStr = header.substr(space + 1);
+
+    // Validate and parse declared size (ensuring only std::runtime_error escapes)
+    size_t declaredSize;
+    try {
+        declaredSize = std::stoul(sizeStr);
+    } catch (const std::exception& e) {
+        throw std::runtime_error("readObject: corrupt envelope for " + id + " (invalid size in header)");
+    }
+
+    std::string payload = envelope.substr(nul + 1, declaredSize);
+    return RawObject{parseObjectType(typeName), payload};
 }
 
 bool ObjectStore::exists(const std::string& id) const {
