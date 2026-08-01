@@ -38,4 +38,20 @@ std::vector<TreeEntry> Tree::parse(const std::string& payload) {
     return entries;
 }
 
+std::map<std::string, std::string> Tree::flatten(ObjectStore& store, const std::string& treeId) {
+    std::map<std::string, std::string> result;
+    auto obj = store.readObject(treeId);
+    for (const auto& entry : Tree::parse(obj.payload)) {
+        if (entry.type == "blob") {
+            result[entry.name] = entry.sha;
+        } else {
+            auto sub = flatten(store, entry.sha);
+            for (auto& [subPath, sha] : sub) {
+                result[entry.name + "/" + subPath] = sha;
+            }
+        }
+    }
+    return result;
+}
+
 } // namespace minigit
