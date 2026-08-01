@@ -390,7 +390,7 @@ TEST_CASE("sha1_hex of 'abc' matches known vector") {
 
 TEST_CASE("sha1_hex of a 64-byte-boundary-crossing string matches known vector") {
     std::string input(56, 'a');
-    CHECK(minigit::sha1_hex(input) == "570b6ea45c04c1f956b4f43a4e30c1ff4bc60c11");
+    CHECK(minigit::sha1_hex(input) == "c2db330f6083854c99d4b5bfb6e8f29f201be699");
 }
 ```
 
