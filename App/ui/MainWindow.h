@@ -1,0 +1,48 @@
+#pragma once
+#include "Core/Repository.h"
+#include <QMainWindow>
+#include <QLabel>
+#include <QListWidget>
+#include <QStackedWidget>
+#include <memory>
+#include <optional>
+
+class MainWindow : public QMainWindow {
+    Q_OBJECT
+public:
+    explicit MainWindow(QWidget* parent = nullptr);
+
+    minigit::Repository* currentRepository();
+    void refreshAll();
+
+private slots:
+    void onInitRepository();
+    void onOpenRepository();
+    void onNavChanged(int row);
+
+private:
+    void buildUi();
+    void setRepository(minigit::Repository repo);
+    void refreshDashboard();
+    void refreshBranchLabel();
+
+    std::unique_ptr<minigit::Repository> repo_;
+
+    QListWidget* nav_ = nullptr;
+    QStackedWidget* pages_ = nullptr;
+    QLabel* branchLabel_ = nullptr;
+    QLabel* repoPathLabel_ = nullptr;
+
+    // Dashboard page widgets
+    QWidget* dashboardPage_ = nullptr;
+    QLabel* dashRepoValue_ = nullptr;
+    QLabel* dashBranchValue_ = nullptr;
+    QLabel* dashCommitValue_ = nullptr;
+    QLabel* dashCountValue_ = nullptr;
+
+    // Placeholder pages replaced by Tasks 19/20/21
+    QWidget* changesPage_ = nullptr;
+    QWidget* historyPage_ = nullptr;
+    QWidget* branchesPage_ = nullptr;
+    QWidget* settingsPage_ = nullptr;
+};
