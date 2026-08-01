@@ -3,10 +3,12 @@
 #include "App/ui/ChangesPanel.h"
 #include "App/ui/HistoryGraphView.h"
 #include "App/ui/BranchManagerPanel.h"
+#include "App/ui/DiffViewerPanel.h"
 #include <QMainWindow>
 #include <QLabel>
 #include <QListWidget>
 #include <QStackedWidget>
+#include <QSplitter>
 #include <memory>
 #include <optional>
 
@@ -48,4 +50,8 @@ private:
     HistoryGraphView* historyPage_ = nullptr;
     BranchManagerPanel* branchesPage_ = nullptr;
     QWidget* settingsPage_ = nullptr;
+
+    // Changes + diff viewer split, added by Task 22
+    QSplitter* changesSplitter_ = nullptr;
+    DiffViewerPanel* diffViewerPage_ = nullptr;
 };

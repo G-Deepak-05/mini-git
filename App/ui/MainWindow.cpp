@@ -88,7 +88,16 @@ void MainWindow::buildUi() {
     });
 
     pages_->addWidget(dashboardPage_);
-    pages_->addWidget(changesPage_);
+
+    changesSplitter_ = new QSplitter(Qt::Horizontal);
+    changesSplitter_->addWidget(changesPage_);
+    diffViewerPage_ = new DiffViewerPanel();
+    changesSplitter_->addWidget(diffViewerPage_);
+    changesSplitter_->setStretchFactor(0, 1);
+    changesSplitter_->setStretchFactor(1, 2);
+    connect(changesPage_, &ChangesPanel::filePicked, diffViewerPage_, &DiffViewerPanel::showDiffForPath);
+    pages_->addWidget(changesSplitter_);
+
     pages_->addWidget(historyPage_);
     pages_->addWidget(branchesPage_);
     pages_->addWidget(settingsPage_);
@@ -163,4 +172,5 @@ void MainWindow::refreshAll() {
     changesPage_->setRepository(repo_.get());
     historyPage_->setRepository(repo_.get());
     branchesPage_->setRepository(repo_.get());
+    diffViewerPage_->setRepository(repo_.get());
 }
