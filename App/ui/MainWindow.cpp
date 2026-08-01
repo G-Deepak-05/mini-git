@@ -63,7 +63,8 @@ void MainWindow::buildUi() {
     dashLayout->addRow("Last Commit:", dashCommitValue_);
     dashLayout->addRow("Commit Count:", dashCountValue_);
 
-    changesPage_ = new QWidget();
+    changesPage_ = new ChangesPanel();
+    connect(changesPage_, &ChangesPanel::changesCommitted, this, &MainWindow::refreshAll);
     historyPage_ = new QWidget();
     branchesPage_ = new QWidget();
 
@@ -158,6 +159,6 @@ void MainWindow::refreshDashboard() {
 void MainWindow::refreshAll() {
     refreshBranchLabel();
     refreshDashboard();
-    // Tasks 19-21 extend this method to also refresh ChangesPanel,
-    // HistoryGraphView, and BranchManagerPanel.
+    changesPage_->setRepository(repo_.get());
+    // Tasks 20/21 extend this further with HistoryGraphView/BranchManagerPanel.
 }

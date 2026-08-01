@@ -1,5 +1,6 @@
 #pragma once
 #include "Core/Repository.h"
+#include "App/ui/ChangesPanel.h"
 #include <QMainWindow>
 #include <QLabel>
 #include <QListWidget>
@@ -41,7 +42,7 @@ private:
     QLabel* dashCountValue_ = nullptr;
 
     // Placeholder pages replaced by Tasks 19/20/21
-    QWidget* changesPage_ = nullptr;
+    ChangesPanel* changesPage_ = nullptr;
     QWidget* historyPage_ = nullptr;
     QWidget* branchesPage_ = nullptr;
     QWidget* settingsPage_ = nullptr;
