@@ -6,11 +6,38 @@
 #include <algorithm>
 #include <ctime>
 #include <map>
+#include <sstream>
 #include <stdexcept>
 
 namespace minigit {
 
+MergeConflictError::MergeConflictError(const std::string& msg) : std::runtime_error(msg) {}
+
 namespace {
+
+// Reads a plain-text file as a list of non-empty lines (used for both
+// MERGE_HEAD-adjacent MERGE_CONFLICTS reads here). Returns an empty vector
+// if the file doesn't exist.
+std::vector<std::string> readNonEmptyLines(const std::filesystem::path& path) {
+    std::vector<std::string> lines;
+    if (!std::filesystem::exists(path)) return lines;
+    std::istringstream in(fileutils::readFile(path));
+    std::string line;
+    while (std::getline(in, line)) {
+        if (!line.empty()) lines.push_back(line);
+    }
+    return lines;
+}
+
+void writeConflictsFile(const std::filesystem::path& path, const std::vector<std::string>& lines) {
+    if (lines.empty()) {
+        std::filesystem::remove(path);
+        return;
+    }
+    std::ostringstream out;
+    for (const auto& l : lines) out << l << '\n';
+    fileutils::writeFile(path, out.str());
+}
 
 // Recursively groups a flat map of "a/b/c.txt" -> blob-sha into a tree of
 // trees, writing one Tree object per directory level (including the root).
@@ -88,6 +115,19 @@ void Repository::stageFile(const std::string& relPath) {
     index_.addEntry(IndexEntry{"100644", id, static_cast<uint64_t>(size),
                                 static_cast<int64_t>(mtime), relPath});
     index_.save();
+
+    // Re-staging a path clears it from the pending-conflicts list — this is
+    // how a merge conflict gets marked "resolved", mirroring real git's
+    // `git add <path>` behavior after editing a conflicted file.
+    auto conflictsPath = minigitDir_ / "MERGE_CONFLICTS";
+    auto pending = readNonEmptyLines(conflictsPath);
+    if (!pending.empty()) {
+        auto it = std::find(pending.begin(), pending.end(), relPath);
+        if (it != pending.end()) {
+            pending.erase(it);
+            writeConflictsFile(conflictsPath, pending);
+        }
+    }
 }
 
 void Repository::unstageFile(const std::string& relPath) {
@@ -101,6 +141,16 @@ std::string Repository::buildTreeFromIndex() {
 
 std::string Repository::commit(const std::string& message, const std::string& authorName,
                                 const std::string& authorEmail) {
+    auto pending = pendingConflicts();
+    if (!pending.empty()) {
+        std::string list;
+        for (size_t i = 0; i < pending.size(); ++i) {
+            if (i) list += ", ";
+            list += pending[i];
+        }
+        throw MergeConflictError("commit: unresolved merge conflicts remain in: " + list);
+    }
+
     std::string treeId = buildTreeFromIndex();
 
     CommitData data;
@@ -157,6 +207,10 @@ std::vector<CommitInfo> Repository::log() const {
         current = data.parents[0]; // follow first parent only
     }
     return result;
+}
+
+std::vector<std::string> Repository::pendingConflicts() const {
+    return readNonEmptyLines(minigitDir_ / "MERGE_CONFLICTS");
 }
 
 ObjectStore& Repository::objectStore() { return store_; }

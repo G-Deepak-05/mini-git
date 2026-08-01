@@ -5,6 +5,7 @@
 #include "Utils/FileUtils.h"
 #include <queue>
 #include <set>
+#include <sstream>
 #include <stdexcept>
 
 namespace minigit {
@@ -51,6 +52,20 @@ std::optional<std::string> findMergeBase(Repository& repo, const std::string& co
 }
 
 MergeResult mergeBranch(Repository& repo, const std::string& branchName) {
+    // Refuse to start before touching anything: an uncommitted edit in the
+    // working directory could otherwise be silently clobbered by the merge
+    // (mirrors checkout::checkoutBranch's hasUncommittedChanges guard).
+    if (checkout::hasUncommittedChanges(repo)) {
+        throw std::runtime_error("mergeBranch: refusing to merge with uncommitted changes");
+    }
+    // Also refuse if a previous merge's conflicts were never resolved —
+    // starting a second merge on top would pile more conflict markers onto
+    // an already-conflicted working directory and clobber MERGE_HEAD.
+    if (!repo.pendingConflicts().empty()) {
+        throw std::runtime_error(
+            "mergeBranch: a previous merge has unresolved conflicts; resolve them before starting a new merge");
+    }
+
     auto currentOpt = repo.currentCommitId();
     auto otherOpt = repo.refs().resolveBranch(branchName);
     if (!otherOpt) {
@@ -155,6 +170,9 @@ MergeResult mergeBranch(Repository& repo, const std::string& branchName) {
     fileutils::writeFile(repo.minigitDir() / "MERGE_HEAD", other + "\n");
 
     if (!conflicts.empty()) {
+        std::ostringstream conflictsOut;
+        for (const auto& path : conflicts) conflictsOut << path << '\n';
+        fileutils::writeFile(repo.minigitDir() / "MERGE_CONFLICTS", conflictsOut.str());
         return MergeResult{MergeOutcome::Conflicts, conflicts};
     }
     return MergeResult{MergeOutcome::Success, {}};

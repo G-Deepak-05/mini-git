@@ -141,3 +141,147 @@ TEST_CASE("committing after a non-fast-forward merge produces a two-parent commi
 
     std::filesystem::remove_all(dir);
 }
+
+TEST_CASE("mergeBranch refuses to merge with uncommitted working-directory changes") {
+    auto dir = std::filesystem::temp_directory_path() / "minigit_test_merge_dirty_wd";
+    auto repo = makeBaseRepo(dir);
+    repo.refs().createBranch("feature", *repo.currentCommitId());
+
+    // Dirty the working directory without staging or committing.
+    minigit::fileutils::writeFile(dir / "a.txt", "dirty edit, not staged");
+
+    CHECK_THROWS_AS(minigit::mergeBranch(repo, "feature"), std::runtime_error);
+
+    std::filesystem::remove_all(dir);
+}
+
+TEST_CASE("committing after a Conflicts merge without resolving throws MergeConflictError") {
+    auto dir = std::filesystem::temp_directory_path() / "minigit_test_merge_commit_unresolved";
+    auto repo = makeBaseRepo(dir);
+    repo.refs().createBranch("feature", *repo.currentCommitId());
+
+    minigit::fileutils::writeFile(dir / "a.txt", "main version");
+    repo.stageFile("a.txt");
+    repo.commit("main edits a.txt", "D", "d@example.com");
+
+    repo.refs().setHeadToBranch("feature");
+    minigit::checkout::syncWorkingDirToCommit(repo, *repo.refs().resolveBranch("feature"));
+    minigit::fileutils::writeFile(dir / "a.txt", "feature version");
+    repo.stageFile("a.txt");
+    repo.commit("feature edits a.txt", "D", "d@example.com");
+
+    repo.refs().setHeadToBranch("main");
+    minigit::checkout::syncWorkingDirToCommit(repo, *repo.refs().resolveBranch("main"));
+
+    auto result = minigit::mergeBranch(repo, "feature");
+    REQUIRE(result.outcome == minigit::MergeOutcome::Conflicts);
+
+    CHECK_THROWS_AS(repo.commit("attempt merge commit", "D", "d@example.com"),
+                     minigit::MergeConflictError);
+
+    std::filesystem::remove_all(dir);
+}
+
+TEST_CASE("resolving a Conflicts merge via stageFile then commit produces a two-parent commit") {
+    auto dir = std::filesystem::temp_directory_path() / "minigit_test_merge_resolve_commit";
+    auto repo = makeBaseRepo(dir);
+    repo.refs().createBranch("feature", *repo.currentCommitId());
+
+    minigit::fileutils::writeFile(dir / "a.txt", "main version");
+    repo.stageFile("a.txt");
+    std::string mainCommit = repo.commit("main edits a.txt", "D", "d@example.com");
+
+    repo.refs().setHeadToBranch("feature");
+    minigit::checkout::syncWorkingDirToCommit(repo, *repo.refs().resolveBranch("feature"));
+    minigit::fileutils::writeFile(dir / "a.txt", "feature version");
+    repo.stageFile("a.txt");
+    std::string featureCommit = repo.commit("feature edits a.txt", "D", "d@example.com");
+
+    repo.refs().setHeadToBranch("main");
+    minigit::checkout::syncWorkingDirToCommit(repo, mainCommit);
+
+    auto result = minigit::mergeBranch(repo, "feature");
+    REQUIRE(result.outcome == minigit::MergeOutcome::Conflicts);
+    REQUIRE(result.conflictedPaths.size() == 1);
+
+    // Resolve by writing the reconciled content and re-staging.
+    minigit::fileutils::writeFile(dir / "a.txt", "resolved version");
+    repo.stageFile("a.txt");
+
+    std::string mergeCommit = repo.commit("Merge branch 'feature'", "D", "d@example.com");
+    auto log = repo.log();
+    REQUIRE(log[0].id == mergeCommit);
+    REQUIRE(log[0].parents.size() == 2);
+    CHECK(log[0].parents[0] == mainCommit);
+    CHECK(log[0].parents[1] == featureCommit);
+    CHECK_FALSE(std::filesystem::exists(dir / ".minigit" / "MERGE_HEAD"));
+    CHECK_FALSE(std::filesystem::exists(dir / ".minigit" / "MERGE_CONFLICTS"));
+    CHECK(minigit::fileutils::readFile(dir / "a.txt") == "resolved version");
+
+    std::filesystem::remove_all(dir);
+}
+
+TEST_CASE("pendingConflicts reflects unresolved paths and clears once resolved") {
+    auto dir = std::filesystem::temp_directory_path() / "minigit_test_merge_pending_conflicts";
+    auto repo = makeBaseRepo(dir);
+    repo.refs().createBranch("feature", *repo.currentCommitId());
+
+    minigit::fileutils::writeFile(dir / "a.txt", "main version");
+    repo.stageFile("a.txt");
+    repo.commit("main edits a.txt", "D", "d@example.com");
+
+    repo.refs().setHeadToBranch("feature");
+    minigit::checkout::syncWorkingDirToCommit(repo, *repo.refs().resolveBranch("feature"));
+    minigit::fileutils::writeFile(dir / "a.txt", "feature version");
+    repo.stageFile("a.txt");
+    repo.commit("feature edits a.txt", "D", "d@example.com");
+
+    repo.refs().setHeadToBranch("main");
+    minigit::checkout::syncWorkingDirToCommit(repo, *repo.refs().resolveBranch("main"));
+
+    CHECK(repo.pendingConflicts().empty());
+
+    auto result = minigit::mergeBranch(repo, "feature");
+    REQUIRE(result.outcome == minigit::MergeOutcome::Conflicts);
+
+    auto pending = repo.pendingConflicts();
+    REQUIRE(pending.size() == 1);
+    CHECK(pending[0] == "a.txt");
+
+    minigit::fileutils::writeFile(dir / "a.txt", "resolved version");
+    repo.stageFile("a.txt");
+
+    CHECK(repo.pendingConflicts().empty());
+
+    std::filesystem::remove_all(dir);
+}
+
+TEST_CASE("starting a new merge while a previous merge's conflicts are unresolved throws") {
+    auto dir = std::filesystem::temp_directory_path() / "minigit_test_merge_stale_conflicts";
+    auto repo = makeBaseRepo(dir);
+    repo.refs().createBranch("feature", *repo.currentCommitId());
+    repo.refs().createBranch("other", *repo.currentCommitId());
+
+    minigit::fileutils::writeFile(dir / "a.txt", "main version");
+    repo.stageFile("a.txt");
+    repo.commit("main edits a.txt", "D", "d@example.com");
+
+    repo.refs().setHeadToBranch("feature");
+    minigit::checkout::syncWorkingDirToCommit(repo, *repo.refs().resolveBranch("feature"));
+    minigit::fileutils::writeFile(dir / "a.txt", "feature version");
+    repo.stageFile("a.txt");
+    repo.commit("feature edits a.txt", "D", "d@example.com");
+
+    repo.refs().setHeadToBranch("main");
+    minigit::checkout::syncWorkingDirToCommit(repo, *repo.refs().resolveBranch("main"));
+
+    auto result = minigit::mergeBranch(repo, "feature");
+    REQUIRE(result.outcome == minigit::MergeOutcome::Conflicts);
+
+    // Conflicts from the first merge are still unresolved; a second merge
+    // attempt must be refused rather than silently piling more markers on
+    // top or overwriting MERGE_HEAD.
+    CHECK_THROWS_AS(minigit::mergeBranch(repo, "other"), std::runtime_error);
+
+    std::filesystem::remove_all(dir);
+}
