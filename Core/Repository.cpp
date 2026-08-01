@@ -60,6 +60,9 @@ Repository Repository::init(const std::filesystem::path& projectRoot) {
     fileutils::ensureDir(projectRoot);
     auto root = std::filesystem::canonical(projectRoot);
     auto minigitDir = root / ".minigit";
+    if (std::filesystem::exists(minigitDir)) {
+        throw std::runtime_error("Repository::init: .minigit already exists at " + root.string());
+    }
     fileutils::ensureDir(minigitDir / "objects");
     fileutils::ensureDir(minigitDir / "refs" / "heads");
     fileutils::writeFile(minigitDir / "HEAD", "ref: refs/heads/main\n");
