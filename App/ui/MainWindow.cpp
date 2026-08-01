@@ -12,6 +12,7 @@
 #include <QGraphicsOpacityEffect>
 #include <QTimer>
 #include <QEasingCurve>
+#include <QParallelAnimationGroup>
 
 MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     buildUi();
@@ -212,21 +213,39 @@ void MainWindow::runStubSync(const QString& label) {
 
     connect(progressAnim, &QPropertyAnimation::finished, this, [this, label]() {
         syncStatusLabel_->setText(label + " complete");
-        pushButton_->setEnabled(true);
-        pullButton_->setEnabled(true);
+        // Note: pushButton_/pullButton_ stay disabled here — re-enabling happens
+        // only once the fade-out below fully completes, so the buttons are
+        // unclickable for the ENTIRE sync lifecycle (progress fill -> delay ->
+        // fade out), not just the ~900ms progress-fill phase. This closes the
+        // race window where a second click during the delay/fade tail could
+        // start an overlapping runStubSync() against the same widgets.
 
-        auto* effect = new QGraphicsOpacityEffect(syncStatusLabel_);
-        syncStatusLabel_->setGraphicsEffect(effect);
-        auto* fadeAnim = new QPropertyAnimation(effect, "opacity", this);
-        fadeAnim->setDuration(1200);
-        fadeAnim->setStartValue(1.0);
-        fadeAnim->setEndValue(0.0);
-        connect(fadeAnim, &QPropertyAnimation::finished, this, [this]() {
+        auto* labelEffect = new QGraphicsOpacityEffect(syncStatusLabel_);
+        syncStatusLabel_->setGraphicsEffect(labelEffect);
+        auto* labelFade = new QPropertyAnimation(labelEffect, "opacity");
+        labelFade->setDuration(1200);
+        labelFade->setStartValue(1.0);
+        labelFade->setEndValue(0.0);
+
+        auto* progressEffect = new QGraphicsOpacityEffect(syncProgress_);
+        syncProgress_->setGraphicsEffect(progressEffect);
+        auto* progressFade = new QPropertyAnimation(progressEffect, "opacity");
+        progressFade->setDuration(1200);
+        progressFade->setStartValue(1.0);
+        progressFade->setEndValue(0.0);
+
+        auto* fadeGroup = new QParallelAnimationGroup(this);
+        fadeGroup->addAnimation(labelFade);
+        fadeGroup->addAnimation(progressFade);
+
+        connect(fadeGroup, &QParallelAnimationGroup::finished, this, [this]() {
             syncProgress_->setVisible(false);
             syncStatusLabel_->setVisible(false);
+            pushButton_->setEnabled(true);
+            pullButton_->setEnabled(true);
         });
-        QTimer::singleShot(600, this, [fadeAnim]() {
-            fadeAnim->start(QAbstractAnimation::DeleteWhenStopped);
+        QTimer::singleShot(600, this, [fadeGroup]() {
+            fadeGroup->start(QAbstractAnimation::DeleteWhenStopped);
         });
     });
 
