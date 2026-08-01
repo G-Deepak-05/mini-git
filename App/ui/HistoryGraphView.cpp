@@ -24,7 +24,16 @@ QSize HistoryGraphView::sizeHint() const {
 }
 
 int HistoryGraphView::rowAt(int y) const {
-    int row = (y - kRowHeight / 2) / kRowHeight;
+    // Node centers are drawn at centerY(r) = kRowHeight/2 + r*kRowHeight (see
+    // paintEvent). A plain y / kRowHeight bucket therefore has boundaries at
+    // r*kRowHeight, i.e. the midpoint between consecutive node centers, so
+    // each row's clickable band [r*kRowHeight, (r+1)*kRowHeight) is centered
+    // on that row's own node -- covering its message text above the node and
+    // the node itself. (Subtracting kRowHeight/2 before dividing, as an
+    // earlier version did, shifts the bucket boundaries onto the node
+    // centers themselves and misattributes clicks on a row's own message
+    // text, or the top half of its node, to the row above.)
+    int row = y / kRowHeight;
     if (row < 0 || row >= static_cast<int>(commits_.size())) return -1;
     return row;
 }
